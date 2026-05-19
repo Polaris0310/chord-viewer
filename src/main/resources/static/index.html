@@ -1,0 +1,407 @@
+<!--
+  ============================================================
+   index.html  前端页面
+  ============================================================
+
+  这个文件放在 src/main/resources/static/ 目录下。
+  Spring Boot 启动时会把 static/ 下的所有文件作为「静态资源」对外提供，
+  浏览器访问 http://localhost:8080/ 会自动返回这个 index.html。
+
+  整个页面只有这一个 HTML 文件，HTML、CSS、JavaScript 全写在一起。
+  数据来自后端 Java 的 REST 接口（/api/roots, /api/qualities, /api/chord）。
+
+  【关键知识点速览】
+    HTML  : <!DOCTYPE>、<head>/<body>、语义化标签、id 和 class
+    CSS   : :root 变量、flex/grid 布局、伪类 :focus、媒体查询
+    JS    : 选择 DOM（getElementById）、async/await、fetch、模板字符串、
+            数组的 map/join、事件监听 addEventListener、IIFE 立即执行函数
+-->
+<!DOCTYPE html>
+<!-- DOCTYPE 告诉浏览器用 HTML5 标准渲染。一定写在文件第一行 -->
+
+<html lang="zh-CN">
+<!-- lang 属性帮助搜索引擎和无障碍工具知道页面语言 -->
+
+<head>
+    <!--
+      head 里放页面的「元信息」：编码、标题、CSS、JS 等，
+      浏览器不会把它显示在页面上。
+    -->
+    <meta charset="UTF-8" />
+    <!-- 字符编码：UTF-8 能正确显示中文和音乐符号（♭♯） -->
+
+    <title>和弦查看器 Chord Viewer</title>
+    <!-- 浏览器标签上显示的标题 -->
+
+    <style>
+        /* ============================================================
+           CSS 部分
+           ============================================================ */
+
+        /* 【知识点 1】CSS 自定义属性（CSS 变量）
+           :root 表示根元素（相当于 <html>），在这里定义的变量整个页面都能用。
+           用法：color: var(--ink);
+           好处：改主题色只用改这一处。 */
+        :root {
+            --bg: #fafafa;       /* 页面背景色 */
+            --card: #ffffff;     /* 卡片背景色 */
+            --ink: #1f2937;      /* 主文字颜色 */
+            --muted: #6b7280;    /* 次要文字颜色 */
+            --accent: #2563eb;   /* 强调色（蓝） */
+            --border: #e5e7eb;   /* 边框灰 */
+        }
+
+        /* 【知识点 2】通配符选择器 *
+           匹配所有元素。box-sizing: border-box 让 padding 和 border 算在
+           元素的 width 内（默认 content-box 不算，布局容易出错） */
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0; padding: 0;
+            /* font-family 列多个字体：浏览器从左到右找到第一个有的就用 */
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                         "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            min-height: 100vh;   /* 100vh = 视口高度的 100% */
+        }
+
+        /* 居中容器 */
+        .wrap { max-width: 720px; margin: 0 auto; padding: 40px 24px; }
+
+        h1 {
+            font-size: 28px;
+            margin: 0 0 8px;
+            letter-spacing: 0.5px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            margin-bottom: 28px;
+            font-size: 14px;
+        }
+
+        /* 卡片样式 */
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;       /* 圆角 */
+            padding: 24px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);  /* 轻微阴影 */
+            margin-bottom: 20px;
+        }
+
+        /* 【知识点 3】Flexbox 布局
+           display: flex 让子元素横向排列。
+           gap: 元素之间的间距。
+           flex-wrap: 子元素装不下时换行。 */
+        .row {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        /* 三个下拉菜单容器 */
+        .field {
+            flex: 1;              /* 自动占满剩余空间 */
+            min-width: 160px;
+            display: flex;
+            flex-direction: column;  /* 子元素纵向排列（label 在上，select 在下） */
+        }
+
+        label {
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px;
+            text-transform: uppercase;  /* 全部转大写显示 */
+            letter-spacing: 0.5px;
+        }
+
+        /* 自定义下拉框样式 */
+        select {
+            font-size: 16px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: white;
+            color: var(--ink);
+            cursor: pointer;
+            appearance: none;     /* 去掉浏览器默认下拉箭头 */
+            /* 用 CSS 渐变画一个自定义的小箭头 ▼ */
+            background-image:
+                linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+            background-position:
+                calc(100% - 18px) 50%,
+                calc(100% - 13px) 50%;
+            background-size: 5px 5px, 5px 5px;
+            background-repeat: no-repeat;
+            padding-right: 32px;  /* 给箭头留空间 */
+        }
+
+        /* 【知识点 4】伪类 :focus —— 被选中时的样式 */
+        select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.2);
+        }
+
+        .result { text-align: center; }
+        .chord-name { font-size: 36px; font-weight: 600; margin-bottom: 4px; }
+        .chord-detail { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+
+        /* 【知识点 5】Grid 布局
+           grid-template-columns: 1fr 1fr 表示两列等宽 */
+        .views {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .view-box {
+            background: #f5f7fb;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+        .view-label {
+            font-size: 12px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .note-list {
+            display: flex;
+            justify-content: center;  /* 子元素水平居中 */
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .note {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 22px;
+            font-weight: 600;
+            min-width: 52px;
+            text-align: center;
+        }
+
+        /* 同时有 .note 和 .deg 两个 class 时生效 —— 数字音用蓝色 */
+        .note.deg { color: var(--accent); }
+
+        .footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+
+        .error {
+            color: #b91c1c;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 12px;
+        }
+
+        /* 【知识点 6】媒体查询 @media
+           屏幕宽度 ≤ 480px 时（手机），让两列变一列、标题缩小 */
+        @media (max-width: 480px) {
+            .views { grid-template-columns: 1fr; }
+            .chord-name { font-size: 28px; }
+        }
+    </style>
+</head>
+
+<body>
+<!-- ============================================================
+     body 部分 —— 用户实际看到的内容
+     ============================================================ -->
+
+<div class="wrap">
+
+    <h1>和弦查看器 · Chord Viewer</h1>
+    <div class="subtitle">选择和弦音数、根音和种类，查看和弦构成。</div>
+
+    <!-- 第一张卡片：三个下拉菜单 -->
+    <div class="card">
+        <div class="row">
+            <!-- 【知识点 7】label 的 for 属性指向 select 的 id，提升无障碍体验 -->
+            <div class="field">
+                <label for="noteCount">和弦音数</label>
+                <select id="noteCount">
+                    <!-- 这两个 option 是写死在 HTML 里的，不是 JS 生成 -->
+                    <option value="3">3 音（三和弦）</option>
+                    <option value="4">4 音（七和弦）</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="root">根音 Root</label>
+                <!-- 这个 select 初始是空的，JS 启动时会从 /api/roots 取数据填进来 -->
+                <select id="root"></select>
+            </div>
+            <div class="field">
+                <label for="quality">和弦种类 Quality</label>
+                <!-- 同上，由 /api/qualities 填充 -->
+                <select id="quality"></select>
+            </div>
+        </div>
+        <!-- 错误提示，平时隐藏 -->
+        <div id="error" class="error" style="display:none;"></div>
+    </div>
+
+    <!-- 第二张卡片：显示和弦构成 -->
+    <div class="card result">
+        <div class="chord-name" id="chordName">—</div>
+        <div class="chord-detail" id="chordDetail">&nbsp;</div>
+
+        <div class="views">
+            <div class="view-box">
+                <div class="view-label">音名</div>
+                <!-- JS 会把音符 <div> 塞进来 -->
+                <div class="note-list" id="lettersBox"></div>
+            </div>
+            <div class="view-box">
+                <div class="view-label">简谱</div>
+                <div class="note-list" id="degreesBox"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        Spring Boot + HTML · GET <code>/api/chord?root=C&amp;quality=major</code>
+    </div>
+</div>
+
+<script>
+    /* ============================================================
+       JavaScript 部分
+       ============================================================
+
+       浏览器加载完 HTML 后会执行这段 JS。
+       JS 的工作流程：
+         ① 启动时调用三个 API，把下拉菜单填满
+         ② 监听用户改下拉菜单，重新调 /api/chord 取数据
+         ③ 把数据渲染到页面对应的位置 */
+
+    /* 【知识点 8】const + getElementById
+       用 const 声明的变量不能重新赋值（但对象内部可以改）。
+       getElementById 根据 HTML 里的 id 找到 DOM 元素。
+       变量名前加 $ 是个人习惯，提示「这是个 DOM 元素」，不是语法要求。 */
+    const $noteCount = document.getElementById('noteCount');
+    const $root      = document.getElementById('root');
+    const $quality   = document.getElementById('quality');
+    const $name      = document.getElementById('chordName');
+    const $detail    = document.getElementById('chordDetail');
+    const $letters   = document.getElementById('lettersBox');
+    const $degrees   = document.getElementById('degreesBox');
+    const $error     = document.getElementById('error');
+
+    /* 【知识点 9】把 ASCII 形式的升降号美化成乐谱符号。
+       后端返回的是 "Bb"、"F#"，前端把它们显示成 "B♭"、"F♯"。
+       replace 的第一个参数是正则表达式，/g 标志表示全局替换（替换所有）。
+       注意替换顺序：bb 要在 b 之前，否则 bb 会先被 b 匹配掉。 */
+    function pretty(s) {
+        return s.replace(/bb/g, '♭♭')
+                .replace(/b/g,  '♭')
+                .replace(/##/g, '𝄪')
+                .replace(/#/g,  '♯');
+    }
+
+    /* 【知识点 10】async / await 异步函数
+       fetch 是异步的（要等服务器响应），用 await 等它完成。
+       含 await 的函数前必须加 async。
+       await 后面是 Promise，函数会挂起等 Promise resolve 再继续。 */
+    async function loadRoots() {
+        // 调用后端 GET /api/roots，对应 ChordController.roots() 方法
+        const res = await fetch('/api/roots');
+        // res.json() 把响应体解析成 JS 数组
+        const roots = await res.json();
+
+        /* 【知识点 11】数组的 map + join
+           .map(r => ...) 把每个根音转成一个 <option> 字符串
+           .join('') 把字符串数组拼成一整段
+           最终赋给 select 的 innerHTML，就替换掉了它内部的 HTML */
+        $root.innerHTML = roots
+            .map(r => `<option value="${r}">${pretty(r)}</option>`)
+            .join('');
+        /* 模板字符串：用反引号 ` 包起来，${} 内是 JS 表达式 */
+    }
+
+    /* 加载和弦种类下拉菜单（根据当前选中的音数过滤） */
+    async function loadQualities() {
+        const n = $noteCount.value;
+        const res = await fetch('/api/qualities?noteCount=' + n);
+        const qs = await res.json();
+        $quality.innerHTML = qs
+            .map(q => `<option value="${q.key}">${q.label} (${q.symbol || 'maj'})</option>`)
+            .join('');
+        /* q.symbol || 'maj' ：JS 中 || 返回第一个真值；
+           大三和弦的 symbol 是空字符串（假值），所以显示 "maj" */
+    }
+
+    /* 加载当前选中和弦的构成音 */
+    async function loadChord() {
+        $error.style.display = 'none';     // 先把错误提示隐藏
+        const root    = $root.value;
+        const quality = $quality.value;
+        if (!root || !quality) return;     // 数据还没准备好就先返回
+
+        /* 【知识点 12】try / catch 错误处理
+           如果 fetch 失败或返回 4xx/5xx，进入 catch 显示错误 */
+        try {
+            // encodeURIComponent 把特殊字符（# 等）编码成 URL 安全的形式
+            // 例如 "F#" → "F%23"
+            const res = await fetch(`/api/chord?root=${encodeURIComponent(root)}&quality=${encodeURIComponent(quality)}`);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            renderChord(data);     // 渲染到页面
+        } catch (e) {
+            $error.textContent = '加载失败: ' + e.message;
+            $error.style.display = 'block';
+        }
+    }
+
+    /* 把后端返回的 JSON 数据渲染到页面上 */
+    function renderChord(data) {
+        // textContent 是「纯文本」赋值，不会解析 HTML —— 比 innerHTML 安全
+        $name.textContent   = pretty(data.name);
+        $detail.textContent = '根音 ' + pretty(data.root) +
+                              ' · 半音音程 [' + data.intervals.join(', ') + ']';
+
+        // 字母音符
+        $letters.innerHTML = data.notes
+            .map(n => `<div class="note">${pretty(n)}</div>`)
+            .join('');
+
+        // 简谱数字（多加一个 deg 类，颜色变蓝）
+        $degrees.innerHTML = data.degrees
+            .map(d => `<div class="note deg">${pretty(d)}</div>`)
+            .join('');
+    }
+
+    /* 【知识点 13】事件监听 addEventListener
+       当下拉菜单值改变时（change 事件），触发对应的回调函数。
+       箭头函数 () => {...} 是 ES6 语法，相当于 function() {...} 的简写。 */
+    $noteCount.addEventListener('change', async () => {
+        await loadQualities();   // 音数改了，要重新加载种类列表
+        await loadChord();
+    });
+    $root.addEventListener('change', loadChord);
+    $quality.addEventListener('change', loadChord);
+
+    /* 【知识点 14】IIFE - 立即调用函数表达式
+       (async function init() {...})() —— 定义后立刻执行，且建立独立作用域。
+       好处：① 把启动逻辑包起来；② async 函数可以 await。 */
+    (async function init() {
+        await loadRoots();        // 先加载根音
+        await loadQualities();    // 再加载和弦种类
+        // 默认选 C 大三和弦
+        $root.value = 'C';
+        $quality.value = 'major';
+        await loadChord();        // 取第一次的和弦显示出来
+    })();
+</script>
+</body>
+</html>

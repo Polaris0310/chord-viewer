@@ -1,0 +1,33 @@
+# --- Maven 构建产物（不要上传，Render 会自己重新构建）---
+target/
+
+# --- Eclipse 工程文件（每个人的本地 IDE 状态不一样，不上传）---
+.project
+.classpath
+.settings/
+.factorypath
+
+# --- IntelliJ IDEA / VS Code 等其他 IDE ---
+.idea/
+*.iml
+.vscode/
+
+# --- 操作系统垃圾文件 ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- 编译产物 ---
+*.class
+*.jar
+*.war
+!**/src/main/**/*.jar
+!**/src/test/**/*.jar
+
+# --- 日志 ---
+*.log
+logs/
+
+# --- 本地敏感配置（如果以后用到）---
+application-local.properties
+.env
